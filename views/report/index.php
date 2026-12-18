@@ -44,17 +44,18 @@ $statusBadgeClasses = [
         <div class="card-body">
             <p class="text-body-secondary small mb-2">
                 สำหรับโครงการที่ได้รับอนุมัติแล้ว แต่ยังไม่มีใครเปิดหน้า "แจ้งความก้าวหน้าโครงการ" เลยสักครั้ง
-                (จึงยังไม่มีข้อมูลอยู่ในระบบนี้ ค้นหา/ส่งอีเมลแจ้งเตือนไม่ได้) — กรอกรหัส oid เพื่อดึงข้อมูลโครงการ
+                (จึงยังไม่มีข้อมูลอยู่ในระบบนี้ ค้นหา/ส่งอีเมลแจ้งเตือนไม่ได้) — กรอกรหัส oid (ทีละหลายโครงการได้) เพื่อดึงข้อมูลโครงการ
                 จากระบบ iacuc.kku.ac.th เข้ามาก่อน โดยยังไม่ต้องบันทึกรายงานความก้าวหน้าฉบับแรก
             </p>
-            <?= Html::beginForm(['/report/fetch'], 'get', ['class' => 'row g-2 align-items-end']) ?>
-                <div class="col-sm-4 col-md-3">
-                    <label class="form-label small fw-semibold" for="fetch-oid">รหัส oid</label>
-                    <?= Html::textInput('oid', '', [
-                        'id' => 'fetch-oid',
+            <?= Html::beginForm(['/report/fetch-many'], 'post', ['class' => 'row g-2 align-items-end']) ?>
+                <div class="col-sm-8 col-md-6">
+                    <label class="form-label small fw-semibold" for="fetch-oids">รหัส oid (เพิ่มได้หลายโครงการพร้อมกัน — สูงสุด 30 รายการต่อครั้ง)</label>
+                    <?= Html::textarea('oids', '', [
+                        'id' => 'fetch-oids',
                         'class' => 'form-control',
+                        'rows' => 4,
                         'required' => true,
-                        'placeholder' => 'เช่น 123',
+                        'placeholder' => "เช่น 123" . "\n" . "124" . "\n" . "125" . "\n" . "(คั่นด้วยการขึ้นบรรทัดใหม่ จุลภาค หรือเว้นวรรค)",
                     ]) ?>
                 </div>
                 <div class="col-sm-4 col-md-auto">

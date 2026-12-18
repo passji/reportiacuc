@@ -8,6 +8,7 @@ use yii\data\ActiveDataProvider;
 use yii\data\Pagination;
 use yii\db\Query;
 use yii\helpers\FileHelper;
+use yii\helpers\Html;
 use yii\web\BadRequestHttpException;
 use yii\web\NotFoundHttpException;
 use yii\web\UploadedFile;
@@ -639,6 +640,93 @@ class ReportController extends SecureController
         );
 
         return $this->redirect(['oid', 'oid' => $project->oid]);
+    }
+
+    /** จำนวน oid สูงสุดต่อการดึงหนึ่งครั้ง — ดึงทีละโครงการ (timeout ต้นทาง 8 วินาที/โครงการ) กันหน้าค้างนานเกินไป */
+    private const FETCH_MANY_LIMIT = 30;
+
+    /**
+     * ดึงโครงการจาก iacuc.kku.ac.th เข้าระบบ "หลายโครงการพร้อมกัน" — รับรายการ oid จาก textarea (คั่นด้วย
+     * ขึ้นบรรทัดใหม่ จุลภาค เซมิโคลอน หรือเว้นวรรค) ทำทีละตัวแล้วสรุปผลรวม: ใหม่/อัปเดต/ล้มเหลว
+     * (ล้มเหลวตัวหนึ่งไม่หยุดตัวอื่น) เฉพาะแอดมิน เพราะเรียกต้นทางหลายครั้ง และใช้ POST เพราะมีผลเขียนข้อมูล
+     */
+    public function actionFetchMany()
+    {
+        if (!Yii::$app->request->isPost) {
+            throw new BadRequestHttpException();
+        }
+
+        if (!Admin::isEmailAdmin((string) Yii::$app->session->get('sso_email'))) {
+            Yii::$app->session->setFlash('error', 'คุณไม่มีสิทธิ์เพิ่มโครงการ (สำหรับผู้ดูแลระบบเท่านั้น)');
+            return $this->redirect(['/report/my-reports']);
+        }
+
+        $raw = (string) Yii::$app->request->post('oids', '');
+        $tokens = preg_split('/[\s,;]+/u', trim($raw), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        // ตัดตัวซ้ำโดยคงลำดับเดิม
+        $tokens = array_values(array_unique($tokens));
+
+        if (!$tokens) {
+            Yii::$app->session->setFlash('error', 'กรุณากรอกรหัส oid อย่างน้อย 1 รายการ');
+            return $this->redirect(['index']);
+        }
+        if (count($tokens) > self::FETCH_MANY_LIMIT) {
+            Yii::$app->session->setFlash('error', sprintf(
+                'กรอก oid ได้ไม่เกิน %d รายการต่อครั้ง (กรอกมา %d รายการ) — ไม่มีการดึงข้อมูลใดๆ กรุณาแบ่งเป็นหลายครั้ง',
+                self::FETCH_MANY_LIMIT,
+                count($tokens)
+            ));
+            return $this->redirect(['index']);
+        }
+
+        // โครงการละไม่เกิน 8 วินาที (timeout ของ curl) x จำนวนสูงสุด — เผื่อเวลา ไม่ให้ PHP ตัดกลางทาง
+        @set_time_limit(60 + self::FETCH_MANY_LIMIT * 10);
+
+        $added = [];
+        $updated = [];
+        $failed = [];
+        foreach ($tokens as $oid) {
+            // oid ถูกต่อเข้า path ของ URL ต้นทาง — รับเฉพาะรูปแบบที่ปลอดภัย (คอลัมน์ oid ยาวไม่เกิน 20)
+            if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/', $oid)) {
+                $failed[] = $oid . ' (รูปแบบไม่ถูกต้อง)';
+                continue;
+            }
+
+            $existedBefore = ResearchProject::find()->where(['oid' => $oid])->exists();
+            try {
+                $project = ProjectSourceService::fetchAndUpsert($oid);
+            } catch (\Throwable $e) {
+                Yii::error((string) $e, __METHOD__);
+                $project = null;
+            }
+
+            if (!$project) {
+                $failed[] = $oid . ' (ไม่พบโครงการ หรือระบบต้นทางไม่ตอบสนอง)';
+            } elseif ($existedBefore) {
+                $updated[] = $oid;
+            } else {
+                $added[] = $oid;
+            }
+        }
+
+        $flash = Yii::$app->session;
+        $enc = static fn (array $list): string => implode(', ', array_map([Html::class, 'encode'], $list));
+        if ($added) {
+            $flash->addFlash('success', sprintf('ดึงข้อมูลโครงการใหม่เข้าระบบแล้ว %d โครงการ: %s', count($added), $enc($added)));
+        }
+        if ($updated) {
+            $flash->addFlash('info', sprintf('โครงการที่มีอยู่แล้ว อัปเดตข้อมูลจากต้นทางแล้ว %d โครงการ: %s', count($updated), $enc($updated)));
+        }
+        if ($failed) {
+            $flash->addFlash('error', sprintf('ดึงข้อมูลไม่สำเร็จ %d รายการ: %s — ตรวจสอบรหัส oid แล้วลองใหม่เฉพาะรายการนี้', count($failed), $enc($failed)));
+        }
+
+        // โครงการเดียวที่ดึงสำเร็จ → ไปหน้าประวัติของโครงการนั้นเหมือนการดึงทีละตัวเดิม
+        if (count($tokens) === 1 && ($added || $updated)) {
+            return $this->redirect(['oid', 'oid' => ($added ?: $updated)[0]]);
+        }
+
+        return $this->redirect(['index']);
     }
 
     public function actionOid($oid)

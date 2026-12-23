@@ -603,6 +603,55 @@ class ReportController extends SecureController
         return $this->redirect(['oid', 'oid' => $oid]);
     }
 
+    /**
+     * แอดมินลบ "ทั้งโครงการ" ในครั้งเดียว — ลบแถว research_projects ซึ่ง DB ลบตามด้วย ON DELETE CASCADE ให้ครบ
+     * (รายงานทุกฉบับ + ผลงานตีพิมพ์/ทรัพย์สินทางปัญญา/ไฟล์แนบ และประวัติการส่งอีเมลของโครงการ) แล้วลบโฟลเดอร์
+     * ไฟล์จริงของทุกรายงานตามหลัง — ลบถาวร กู้คืนไม่ได้ (ข้อมูลโครงการดึงใหม่จากต้นทางได้ แต่รายงานหายจริง)
+     */
+    public function actionDeleteProject($oid)
+    {
+        if (!Yii::$app->request->isPost) {
+            throw new BadRequestHttpException();
+        }
+
+        if (!Admin::isEmailAdmin((string) Yii::$app->session->get('sso_email'))) {
+            Yii::$app->session->setFlash('error', 'คุณไม่มีสิทธิ์ลบโครงการ (สำหรับผู้ดูแลระบบเท่านั้น)');
+            return $this->redirect(['/report/my-reports']);
+        }
+
+        $project = ResearchProject::findOne(['oid' => $oid]);
+        if (!$project) {
+            throw new NotFoundHttpException('ไม่พบโครงการนี้');
+        }
+
+        // เก็บ id รายงานไว้ก่อนลบ — หลังแถวหายแล้วจะหาโฟลเดอร์ไฟล์ของรายงานไม่ได้อีก
+        $reportIds = ProgressReport::find()->select('id')->where(['oid' => $project->oid])->column();
+        $oid = $project->oid;
+        $project->delete();
+
+        foreach ($reportIds as $reportId) {
+            $dir = Yii::getAlias('@app/uploads/reports/' . (int) $reportId);
+            if (is_dir($dir)) {
+                FileHelper::removeDirectory($dir);
+            }
+        }
+
+        Yii::warning(sprintf(
+            'โครงการ oid=%s ถูกลบทั้งโครงการโดย %s (รายงาน %d ฉบับ: %s)',
+            $oid,
+            Yii::$app->session->get('sso_email'),
+            count($reportIds),
+            implode(',', $reportIds)
+        ), __METHOD__);
+        Yii::$app->session->setFlash('success', sprintf(
+            'ลบโครงการ (oid %s) พร้อมรายงาน %d ฉบับเรียบร้อยแล้ว',
+            Html::encode($oid),
+            count($reportIds)
+        ));
+
+        return $this->redirect(['index']);
+    }
+
     public function actionDownloadAttachment($id)
     {
         $attachment = ReportAttachment::findOne($id);

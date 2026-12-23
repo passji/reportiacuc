@@ -16,6 +16,10 @@ use yii\bootstrap5\LinkPager;
 
 $isAdmin = Admin::isEmailAdmin((string) Yii::$app->session->get('sso_email'));
 
+// กล่องยืนยันก่อนลบ (ปุ่มลบรายงาน/ลบโครงการใช้ data-confirm-message) — ถ้าไม่โหลดสองไฟล์นี้ ฟอร์มจะส่งทันทีโดยไม่ถาม
+$this->registerJsFile('@web/js/vendor/sweetalert2.all.min.js');
+$this->registerJsFile('@web/js/confirm-submit.js');
+
 $this->title = 'ประวัติการรายงานความก้าวหน้า — ' . ($project->getProjectCode() ?: $project->oid);
 $this->params['breadcrumbs'][] = $this->title;
 
@@ -69,8 +73,20 @@ $hasSecondGroup = $animalGroups['has_second_group'] || $secondMale !== null || $
         <?php if ($project->m_pro_th): ?> — หัวหน้าโครงการ: <?= Html::encode($project->m_pro_th) ?><?php endif; ?>
     </p>
 
-    <div class="mb-4">
+    <div class="mb-4 d-flex flex-wrap gap-2 justify-content-between">
         <?= Html::a('ส่งรายงานฉบับใหม่สำหรับโครงการนี้', ['create', 'oid' => $project->oid], ['class' => 'btn btn-primary']) ?>
+        <?php if ($isAdmin): ?>
+            <?= Html::beginForm(['delete-project', 'oid' => $project->oid], 'post', [
+                'data-confirm-message' => sprintf(
+                    'ยืนยันลบทั้งโครงการ %s? จะลบข้อมูลโครงการ รายงานทั้งหมด %d ฉบับ ไฟล์แนบ และประวัติอีเมลของโครงการนี้ถาวร กู้คืนไม่ได้',
+                    $project->getProjectCode() ?: 'oid ' . $project->oid,
+                    $reportsProvider->getTotalCount()
+                ),
+                'data-confirm-icon' => 'warning',
+            ]) ?>
+                <?= Html::submitButton('<i class="fas fa-trash me-1"></i> ลบโครงการนี้ทั้งหมด', ['class' => 'btn btn-outline-danger']) ?>
+            <?= Html::endForm() ?>
+        <?php endif; ?>
     </div>
 
     <div class="card border-0 shadow-sm mb-4">

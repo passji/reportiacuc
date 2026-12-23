@@ -16,6 +16,22 @@ use yii\bootstrap5\LinkPager;
 $this->title = 'รายการโครงการที่ส่งรายงาน';
 $this->params['breadcrumbs'][] = $this->title;
 
+// กล่องยืนยันก่อนลบโครงการ — ถ้าไม่โหลดสองไฟล์นี้ ฟอร์มจะส่งทันทีโดยไม่ถาม
+$this->registerJsFile('@web/js/vendor/sweetalert2.all.min.js');
+$this->registerJsFile('@web/js/confirm-submit.js');
+
+// ปุ่มถังขยะ "ลบทั้งโครงการ" ท้ายแถว (หน้านี้เฉพาะแอดมินอยู่แล้ว — ฝั่งเซิร์ฟเวอร์เช็คซ้ำใน actionDeleteProject)
+$deleteProjectButton = static function (string $oid, ?string $code): string {
+    return Html::beginForm(['delete-project', 'oid' => $oid], 'post', [
+            'class' => 'd-inline',
+            'data-confirm-message' => 'ยืนยันลบทั้งโครงการ ' . ($code ?: 'oid ' . $oid)
+                . '? จะลบข้อมูลโครงการ รายงานทุกฉบับ (ทุกช่วงเวลา) ไฟล์แนบ และประวัติอีเมลของโครงการนี้ถาวร กู้คืนไม่ได้',
+            'data-confirm-icon' => 'warning',
+        ])
+        . Html::submitButton('<i class="fas fa-trash"></i>', ['class' => 'btn btn-sm btn-outline-danger', 'title' => 'ลบทั้งโครงการ'])
+        . Html::endForm();
+};
+
 $statusLabels = [
     'not_started' => 'ยังไม่เริ่มดำเนินการ',
     'in_progress' => 'อยู่ระหว่างดำเนินการ',
@@ -130,8 +146,9 @@ $statusBadgeClasses = [
                             </td>
                             <td><?= (int) $project['report_count'] ?></td>
                             <td><?= Html::encode(ThaiDate::format($project['latest_submitted_at'])) ?></td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 <?= Html::a('ดูประวัติทั้งหมด', ['oid', 'oid' => $project['oid']], ['class' => 'btn btn-sm btn-outline-secondary']) ?>
+                                <?= $deleteProjectButton((string) $project['oid'], $project['project_code']) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -169,8 +186,9 @@ $statusBadgeClasses = [
                             <td><?= Html::encode($project->oname) ?></td>
                             <td><?= Html::encode($project->m_pro_th) ?></td>
                             <td><?= Html::encode($project->s_email ?: '-') ?></td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 <?= Html::a('ดูรายละเอียดโครงการ', ['oid', 'oid' => $project->oid], ['class' => 'btn btn-sm btn-outline-secondary']) ?>
+                                <?= $deleteProjectButton((string) $project->oid, $project->getProjectCode()) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

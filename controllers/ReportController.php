@@ -604,9 +604,9 @@ class ReportController extends SecureController
     }
 
     /**
-     * แอดมินลบ "ทั้งโครงการ" ในครั้งเดียว — ลบแถว research_projects ซึ่ง DB ลบตามด้วย ON DELETE CASCADE ให้ครบ
-     * (รายงานทุกฉบับ + ผลงานตีพิมพ์/ทรัพย์สินทางปัญญา/ไฟล์แนบ และประวัติการส่งอีเมลของโครงการ) แล้วลบโฟลเดอร์
-     * ไฟล์จริงของทุกรายงานตามหลัง — ลบถาวร กู้คืนไม่ได้ (ข้อมูลโครงการดึงใหม่จากต้นทางได้ แต่รายงานหายจริง)
+     * แอดมินลบโครงการ — ลบได้เฉพาะโครงการที่ "ไม่มีรายงานเหลือแล้ว" เท่านั้น ถ้ายังมีต้องลบรายงานทีละฉบับก่อน
+     * (actionDelete) เพราะ FK progress_reports.oid เป็น ON DELETE CASCADE การลบโครงการตรงๆ จะพารายงานหายไปด้วย
+     * ประวัติการส่งอีเมลของโครงการยังถูกลบตาม cascade; ข้อมูลโครงการดึงใหม่จากต้นทางได้
      */
     public function actionDeleteProject($oid)
     {
@@ -623,31 +623,32 @@ class ReportController extends SecureController
         if (!$project) {
             throw new NotFoundHttpException('ไม่พบโครงการนี้');
         }
-
-        // เก็บ id รายงานไว้ก่อนลบ — หลังแถวหายแล้วจะหาโฟลเดอร์ไฟล์ของรายงานไม่ได้อีก
-        $reportIds = ProgressReport::find()->select('id')->where(['oid' => $project->oid])->column();
         $oid = $project->oid;
-        $project->delete();
 
-        foreach ($reportIds as $reportId) {
-            $dir = Yii::getAlias('@app/uploads/reports/' . (int) $reportId);
-            if (is_dir($dir)) {
-                FileHelper::removeDirectory($dir);
+        // ล็อกแถวโครงการก่อนนับรายงาน — กันมีคนส่งรายงานเข้ามาระหว่างนับกับลบ แล้วถูก cascade ลบไปด้วย
+        $transaction = Yii::$app->db->beginTransaction();
+        try {
+            Yii::$app->db->createCommand('SELECT oid FROM research_projects WHERE oid = :oid FOR UPDATE', [':oid' => $oid])->queryScalar();
+            $reportCount = (int) ProgressReport::find()->where(['oid' => $oid])->count();
+            if ($reportCount === 0) {
+                $project->delete();
             }
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            throw $e;
         }
 
-        Yii::warning(sprintf(
-            'โครงการ oid=%s ถูกลบทั้งโครงการโดย %s (รายงาน %d ฉบับ: %s)',
-            $oid,
-            Yii::$app->session->get('sso_email'),
-            count($reportIds),
-            implode(',', $reportIds)
-        ), __METHOD__);
-        Yii::$app->session->setFlash('success', sprintf(
-            'ลบโครงการ (oid %s) พร้อมรายงาน %d ฉบับเรียบร้อยแล้ว',
-            Html::encode($oid),
-            count($reportIds)
-        ));
+        if ($reportCount > 0) {
+            Yii::$app->session->setFlash('error', sprintf(
+                'ลบโครงการไม่ได้ เพราะยังมีรายงาน %d ฉบับ กรุณาลบรายงานทั้งหมดของโครงการก่อน',
+                $reportCount
+            ));
+            return $this->redirect(['oid', 'oid' => $oid]);
+        }
+
+        Yii::warning(sprintf('โครงการ oid=%s ถูกลบโดย %s', $oid, Yii::$app->session->get('sso_email')), __METHOD__);
+        Yii::$app->session->setFlash('success', sprintf('ลบโครงการ (oid %s) เรียบร้อยแล้ว', Html::encode($oid)));
 
         return $this->redirect(['index']);
     }

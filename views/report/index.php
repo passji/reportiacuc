@@ -20,15 +20,14 @@ $this->params['breadcrumbs'][] = $this->title;
 $this->registerJsFile('@web/js/vendor/sweetalert2.all.min.js');
 $this->registerJsFile('@web/js/confirm-submit.js');
 
-// ปุ่มถังขยะ "ลบทั้งโครงการ" ท้ายแถว (หน้านี้เฉพาะแอดมินอยู่แล้ว — ฝั่งเซิร์ฟเวอร์เช็คซ้ำใน actionDeleteProject)
+// ปุ่มถังขยะ "ลบโครงการ" ท้ายแถว — มีเฉพาะตารางโครงการที่ยังไม่มีรายงาน (ฝั่งเซิร์ฟเวอร์เช็คซ้ำใน actionDeleteProject)
 $deleteProjectButton = static function (string $oid, ?string $code): string {
     return Html::beginForm(['delete-project', 'oid' => $oid], 'post', [
             'class' => 'd-inline',
-            'data-confirm-message' => 'ยืนยันลบทั้งโครงการ ' . ($code ?: 'oid ' . $oid)
-                . '? จะลบข้อมูลโครงการ รายงานทุกฉบับ (ทุกช่วงเวลา) ไฟล์แนบ และประวัติอีเมลของโครงการนี้ถาวร กู้คืนไม่ได้',
+            'data-confirm-message' => 'ยืนยันลบโครงการ ' . ($code ?: 'oid ' . $oid) . '? จะลบข้อมูลโครงการและประวัติอีเมลของโครงการนี้',
             'data-confirm-icon' => 'warning',
         ])
-        . Html::submitButton('<i class="fas fa-trash"></i>', ['class' => 'btn btn-sm btn-outline-danger', 'title' => 'ลบทั้งโครงการ'])
+        . Html::submitButton('<i class="fas fa-trash"></i>', ['class' => 'btn btn-sm btn-outline-danger', 'title' => 'ลบโครงการ'])
         . Html::endForm();
 };
 
@@ -148,7 +147,6 @@ $statusBadgeClasses = [
                             <td><?= Html::encode(ThaiDate::format($project['latest_submitted_at'])) ?></td>
                             <td class="text-end text-nowrap">
                                 <?= Html::a('ดูประวัติทั้งหมด', ['oid', 'oid' => $project['oid']], ['class' => 'btn btn-sm btn-outline-secondary']) ?>
-                                <?= $deleteProjectButton((string) $project['oid'], $project['project_code']) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

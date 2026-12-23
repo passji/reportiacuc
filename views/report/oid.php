@@ -75,16 +75,20 @@ $hasSecondGroup = $animalGroups['has_second_group'] || $secondMale !== null || $
 
     <div class="mb-4 d-flex flex-wrap gap-2 justify-content-between">
         <?= Html::a('ส่งรายงานฉบับใหม่สำหรับโครงการนี้', ['create', 'oid' => $project->oid], ['class' => 'btn btn-primary']) ?>
-        <?php if ($isAdmin): ?>
+        <?php if ($isAdmin && $reportsProvider->getTotalCount() > 0): ?>
+            <div class="text-end">
+                <?= Html::button('<i class="fas fa-trash me-1"></i> ลบโครงการ', ['class' => 'btn btn-outline-secondary', 'disabled' => true]) ?>
+                <div class="small text-body-secondary mt-1">ต้องลบรายงานของโครงการนี้ให้หมดก่อน จึงจะลบโครงการได้</div>
+            </div>
+        <?php elseif ($isAdmin): ?>
             <?= Html::beginForm(['delete-project', 'oid' => $project->oid], 'post', [
                 'data-confirm-message' => sprintf(
-                    'ยืนยันลบทั้งโครงการ %s? จะลบข้อมูลโครงการ รายงานทั้งหมด %d ฉบับ ไฟล์แนบ และประวัติอีเมลของโครงการนี้ถาวร กู้คืนไม่ได้',
-                    $project->getProjectCode() ?: 'oid ' . $project->oid,
-                    $reportsProvider->getTotalCount()
+                    'ยืนยันลบโครงการ %s? จะลบข้อมูลโครงการและประวัติอีเมลของโครงการนี้',
+                    $project->getProjectCode() ?: 'oid ' . $project->oid
                 ),
                 'data-confirm-icon' => 'warning',
             ]) ?>
-                <?= Html::submitButton('<i class="fas fa-trash me-1"></i> ลบโครงการนี้ทั้งหมด', ['class' => 'btn btn-outline-danger']) ?>
+                <?= Html::submitButton('<i class="fas fa-trash me-1"></i> ลบโครงการ', ['class' => 'btn btn-outline-danger']) ?>
             <?= Html::endForm() ?>
         <?php endif; ?>
     </div>

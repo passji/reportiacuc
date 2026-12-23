@@ -648,20 +648,23 @@ class ReportController extends SecureController
     /**
      * ดึงโครงการจาก iacuc.kku.ac.th เข้าระบบ "หลายโครงการพร้อมกัน" — รับรายการ oid จาก textarea (คั่นด้วย
      * ขึ้นบรรทัดใหม่ จุลภาค เซมิโคลอน หรือเว้นวรรค) ทำทีละตัวแล้วสรุปผลรวม: ใหม่/อัปเดต/ล้มเหลว
-     * (ล้มเหลวตัวหนึ่งไม่หยุดตัวอื่น) เฉพาะแอดมิน เพราะเรียกต้นทางหลายครั้ง และใช้ POST เพราะมีผลเขียนข้อมูล
+     * (ล้มเหลวตัวหนึ่งไม่หยุดตัวอื่น) เฉพาะแอดมิน เพราะเรียกต้นทางหลายครั้ง
+     *
+     * เรียกได้ 2 ทาง: ฟอร์มหน้ารายการโครงการ (POST) และลิงก์ที่ระบบอื่นแสดงให้แอดมินกด (GET)
+     * ?r=report/fetch-many&oids=123,124,125 — ยังไม่ล็อกอินก็กดได้ SecureController จะพาไปล็อกอินแล้วกลับมาที่
+     * ลิงก์เดิม; GET ยอมรับได้เพราะผลคือการดึง/อัปเดตข้อมูลจากต้นทางเท่านั้น (ไม่ลบ/ไม่แก้ด้วยค่าจากลิงก์)
      */
     public function actionFetchMany()
     {
-        if (!Yii::$app->request->isPost) {
-            throw new BadRequestHttpException();
-        }
-
         if (!Admin::isEmailAdmin((string) Yii::$app->session->get('sso_email'))) {
             Yii::$app->session->setFlash('error', 'คุณไม่มีสิทธิ์เพิ่มโครงการ (สำหรับผู้ดูแลระบบเท่านั้น)');
             return $this->redirect(['/report/my-reports']);
         }
 
-        $raw = (string) Yii::$app->request->post('oids', '');
+        $request = Yii::$app->request;
+        $raw = $request->isPost ? $request->post('oids', '') : $request->get('oids', '');
+        // กัน ?oids[]=... (ได้ array มาแทนข้อความ) ไม่ให้กลายเป็น error 500
+        $raw = is_string($raw) ? $raw : '';
         $tokens = preg_split('/[\s,;]+/u', trim($raw), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         // ตัดตัวซ้ำโดยคงลำดับเดิม
         $tokens = array_values(array_unique($tokens));
